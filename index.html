@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AED パッド配置パズル</title>
+    <style>
+        :root {
+            --bg: #f6f7fb;
+            --card: #fff;
+            --text: #111;
+            --muted: #6b7280;
+            --accent: #2563eb;
+        }
+
+        html,
+        body {
+            height: 100%;
+            margin: 0;
+            font-family: system-ui, Segoe UI, Roboto, Helvetica, Arial;
+            font-size: 16px;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            display: flex; /* Flexboxで中央配置 */
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+
+        .wrap {
+            max-width: 980px;
+            width: 100%;
+            padding: 0; /* wrapのパディングを削除 */
+        }
+
+        .card {
+            background: var(--card);
+            border-radius: 12px;
+            padding: 8px; /* カードのパディングを減らす */
+            box-shadow: 0 8px 30px rgba(16, 24, 40, .06);
+            display: flex;
+            flex-direction: column;
+            height: calc(100vh - 20px); /* 1画面に収まるように高さを設定 */
+            max-height: 800px;
+        }
+
+        header {
+            display: flex;
+            flex-direction: column; /* 縦に並べる */
+            align-items: flex-start;
+            gap: 8px;
+            padding: 8px 0;
+        }
+
+        h1 {
+            font-size: 1rem; /* フォントサイズを小さく */
+            margin: 0;
+            white-space: nowrap;
+        }
+
+        .modes {
+            display: flex;
+            gap: 4px; /* ボタン間の間隔を狭く */
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 6px 8px; /* ボタンのパディングを減らす */
+            border-radius: 8px;
+            border: 1px solid #e6e9ee;
+            background: #fff;
+            cursor: pointer;
+            font-size: 0.75rem; /* フォントサイズを小さく */
+            white-space: nowrap;
+        }
+
+        .btn.active {
+            background: var(--accent);
+            color: #fff;
+            border-color: transparent;
+        }
+
+        .stage {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 8px; /* 隙間を減らす */
+            margin-top: 8px;
+            flex-grow: 1; /* 画面の残りのスペースを占有 */
+            overflow: hidden; /* SVGがはみ出さないように */
+        }
+        
+        #adultView, #childView {
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        svg {
+            width: 100%;
+            height: 100%;
+            max-width: 300px; /* SVGの最大幅を制限 */
+            display: block;
+            margin: 0 auto;
+        }
+        
+        #childView svg {
+            max-width: 350px;
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: center;
+            flex-shrink: 0; /* 縮小させない */
+        }
+
+        .pads-row, .tools-row {
+            display: flex;
+            gap: 8px; /* 間隔を狭く */
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-top: 4px;
+        }
+
+        .pad {
+            width: 50px; /* パッドのサイズを小さく */
+            height: 35px;
+            border-radius: 6px;
+            border: 2px solid #111;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            touch-action: none;
+            user-select: none;
+            transform-origin: center center;
+            font-size: 0.7rem; /* 文字を小さく */
+            
+            transform: rotate(90deg);
+        }
+
+        .pad[data-type="child"] {
+            width: 35px; /* 小児用パッドをさらに小さく */
+            height: 20px;
+            font-size: 0.6rem;
+        }
+
+        .tool {
+            width: 50px; /* ツールのサイズを小さく */
+            height: 50px;
+            border-radius: 6px;
+            border: 2px solid #aaa;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: grab;
+            touch-action: none;
+            user-select: none;
+        }
+
+        .tool svg {
+            width: 30px;
+            height: 30px;
+        }
+
+        .pad.dragging, .tool.dragging {
+            opacity: .6;
+            transform: scale(.98);
+        }
+
+        .zone {
+            fill: rgba(16, 185, 129, 0.06);
+            stroke: rgba(16, 185, 129, 0.7);
+            stroke-dasharray: 3;
+        }
+
+        .zone.wrong {
+            stroke: rgba(239, 68, 68, 0.9);
+            fill: rgba(239, 68, 68, 0.06);
+        }
+
+        .label {
+            font-size: 0.625rem; /* 10px */
+            color: var(--muted);
+            text-align: center;
+        }
+
+        #instructionMessage {
+            font-size: 0.75rem; /* 12px */
+            margin-top: 4px;
+            text-align: center;
+        }
+
+        #message {
+            font-weight: 700;
+            margin-top: 4px;
+            text-align: center;
+            font-size: 0.875rem; /* 14px */
+        }
+        
+        .reset-container {
+            text-align: center;
+            margin-top: 8px;
+        }
+
+        @media(min-width:600px) {
+            .card {
+                padding: 14px;
+            }
+            header {
+                flex-direction: row;
+                align-items: center;
+            }
+            h1 {
+                font-size: 1.125rem;
+            }
+            .btn {
+                font-size: 0.875rem;
+            }
+            .stage {
+                gap: 12px;
+                margin-top: 12px;
+            }
+            .pads-row, .tools-row {
+                gap: 12px;
+                margin-top: 8px;
+            }
+            .pad {
+                width: 60px;
+                height: 40px;
+                font-size: 0.875rem;
+            }
+            .pad[data-type="child"] {
+                width: 40px;
+                height: 25px;
+                font-size: 0.625rem;
+            }
+            .tool {
+                width: 60px;
+                height: 60px;
+            }
+            .tool svg {
+                width: 36px;
+                height: 36px;
+            }
+            .label {
+                font-size: 0.75rem;
+            }
+            #instructionMessage {
+                font-size: 0.875rem;
+            }
+            #message {
+                font-size: 1rem;
+            }
+            .reset-container {
+                margin-top: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <div class="card">
+            <header>
+                <h1>AED パッド配置パズル</h1>
+                <div class="modes">
+                    <button id="modeAdult" class="btn active">成人</button>
+                    <button id="modeChild" class="btn">小児</button>
+                    <button id="modeWet" class="btn">水濡れ</button>
+                    <button id="modeHairy" class="btn">胸毛</button>
+                </div>
+            </header>
+
+            <p class="label" id="instructionMessage">ヒント：患者の向きを必ず確認してください。画面上で表示される左右は「患者」視点です（患者の右＝画面右）。</p>
+
+            <div class="stage">
+                <div id="adultView">
+                    <svg viewBox="0 0 200 400" id="adultSvg" aria-label="成人のシンプル人体">
+                        <text x="10" y="14" font-size="10" fill="#374151">患者の頭が上 / 足が下（仰向け）</text>
+                        <circle cx="100" cy="50" r="28" fill="#fff" stroke="#111" stroke-width="2" />
+                        <rect x="72" y="80" width="56" height="150" rx="8" fill="#fff" stroke="#111" stroke-width="2" />
+                        <line x1="42" y1="100" x2="72" y2="130" stroke="#111" stroke-width="4" />
+                        <line x1="158" y1="100" x2="128" y2="130" stroke="#111" stroke-width="4" />
+                        <line x1="92" y1="230" x2="72" y2="300" stroke="#111" stroke-width="4" />
+                        <line x1="108" y1="230" x2="128" y2="300" stroke="#111" stroke-width="4" />
+                        <rect id="adultZoneRightChest" class="zone" x="50" y="80" width="50" height="35" rx="4" data-pad="pad1"></rect>
+                        <rect id="adultZoneLeftSide" class="zone" x="110" y="160" width="35" height="50" rx="4" data-pad="pad2"></rect>
+                        <text x="140" y="95" font-size="9" fill="#065f46">患者 右胸</text>
+                        <text x="10" y="190" font-size="9" fill="#065f46">患者 左わき腹</text>
+
+                        <g id="wetOverlay" style="display:none;">
+                            <circle cx="75" cy="95" r="15" fill="skyblue" opacity="0.6"/>
+                            <path d="M70 105 Q75 110 80 105 T90 115 T100 105" stroke="blue" fill="transparent" stroke-width="1.5" />
+                        </g>
+
+                        <g id="hairyOverlay" style="display:none;">
+                            <path d="M60 85 Q75 70 90 85 T105 100 T120 85" fill="none" stroke="brown" stroke-width="2" stroke-linecap="round"/>
+                            <path d="M70 90 L75 95 M80 85 L85 90 M90 90 L95 95 M100 85 L105 90" stroke="brown" stroke-width="1" stroke-linecap="round"/>
+                        </g>
+                    </svg>
+                </div>
+
+                <div id="childView" style="display:none">
+                    <svg viewBox="0 0 400 300" id="childSvg" aria-label="小児の胸と背中ビュー">
+                        <g transform="translate(40, 50)">
+                            <circle cx="50" cy="20" r="20" fill="#fff" stroke="#111" stroke-width="1" />
+                            <rect x="30" y="40" width="40" height="100" rx="6" fill="#ffe0d4" stroke="#111" stroke-width="1" />
+                            <line x1="20" y1="50" x2="30" y2="70" stroke="#111" stroke-width="2" />
+                            <line x1="80" y1="50" x2="90" y2="70" stroke="#111" stroke-width="2" />
+                            <line x1="40" y1="140" x2="30" y2="180" stroke="#111" stroke-width="2" />
+                            <line x1="60" y1="140" x2="70" y2="180" stroke="#111" stroke-width="2" />
+                            <text x="0" y="-15" font-size="11" fill="#374151">胸（正面）</text>
+                            <rect id="childFrontChestZone" class="zone" x="35" y="55" width="30" height="30" rx="4" data-pad="cpad1"></rect>
+                        </g>
+
+                        <g transform="translate(220, 50)">
+                            <circle cx="50" cy="20" r="20" fill="#fff" stroke="#111" stroke-width="1" />
+                            <rect x="30" y="40" width="40" height="100" rx="6" fill="#ffe0d4" stroke="#111" stroke-width="1" />
+                            <line x1="20" y1="50" x2="30" y2="70" stroke="#111" stroke-width="2" />
+                            <line x1="80" y1="50" x2="90" y2="70" stroke="#111" stroke-width="2" />
+                            <line x1="40" y1="140" x2="30" y2="180" stroke="#111" stroke-width="2" />
+                            <line x1="60" y1="140" x2="70" y2="180" stroke="#111" stroke-width="2" />
+                            <text x="0" y="-15" font-size="11" fill="#374151">背中（背面）</text>
+                            <rect id="childBackZone" class="zone" x="35" y="55" width="30" height="30" rx="4" data-pad="cpad2"></rect>
+                        </g>
+                    </svg>
+                </div>
+            </div>
+
+            <div class="controls">
+                <div class="label">ドラッグして正しいゾーンに置いてください（タッチ対応）</div>
+                <div class="pads-row" id="padsRow">
+                    <div class="pad" id="pad1" data-type="adult" data-for="pad1">PAD 1</div>
+                    <div class="pad" id="pad2" data-type="adult" data-for="pad2">PAD 2</div>
+                    <div class="pad" id="cpad1" data-type="child" data-for="cpad1">CPAD 1</div>
+                    <div class="pad" id="cpad2" data-type="child" data-for="cpad2">CPAD 2</div>
+                </div>
+                
+                <div class="tools-row" id="toolsRow">
+                    <div class="tool" id="towel" data-mode-target="wet">
+                        <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 14s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                            <line x1="12" y1="5" x2="12" y2="14"></line>
+                            <line x1="12" y1="18" x2="12" y2="21"></line>
+                        </svg>
+                    </div>
+                    <div class="tool" id="razor" data-mode-target="hairy">
+                        <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="18" r="3"></circle>
+                            <path d="M15 9l-4 4L2 9l4-4 9 4 4 4 4-4-4-4L15 9z"></path>
+                            <path d="M18 10l-4 4-4-4"></path>
+                        </svg>
+                    </div>
+                </div>
+
+                <div style="display:flex; gap: 8px; justify-content: center; align-items:center;">
+                    <button class="btn" id="rotatePad">パッド回転</button>
+                    <button class="btn" id="resetAll">リセット</button>
+                </div>
+            </div>
+
+            <div id="message"></div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const state = {
+                mode: 'adult',
+                placed: new Set(),
+                rotationMap: {},
+                selectedPad: null,
+                isWetCleaned: false,
+                isHairyShaved: false
+            };
+            const modeAdultBtn = document.getElementById('modeAdult');
+            const modeChildBtn = document.getElementById('modeChild');
+            const modeWetBtn = document.getElementById('modeWet');
+            const modeHairyBtn = document.getElementById('modeHairy');
+            const adultView = document.getElementById('adultView');
+            const childView = document.getElementById('childView');
+            const messageEl = document.getElementById('message');
+            const instructionMessageEl = document.getElementById('instructionMessage');
+            const padsRow = document.getElementById('padsRow');
+            const toolsRow = document.getElementById('toolsRow');
+
+            const wetOverlay = document.getElementById('wetOverlay');
+            const hairyOverlay = document.getElementById('hairyOverlay');
+
+            const towelTool = document.getElementById('towel');
+            const razorTool = document.getElementById('razor');
+
+            function setMode(m) {
+                state.mode = m;
+                
+                document.querySelectorAll('.modes .btn').forEach(btn => btn.classList.remove('active'));
+
+                if (m === 'adult') modeAdultBtn.classList.add('active');
+                else if (m === 'child') modeChildBtn.classList.add('active');
+                else if (m === 'wet') modeWetBtn.classList.add('active');
+                else if (m === 'hairy') modeHairyBtn.classList.add('active');
+
+                adultView.style.display = (m === 'adult' || m === 'wet' || m === 'hairy') ? '' : 'none';
+                childView.style.display = (m === 'child') ? '' : 'none';
+
+                wetOverlay.style.display = (m === 'wet' && !state.isWetCleaned) ? '' : 'none';
+                hairyOverlay.style.display = (m === 'hairy' && !state.isHairyShaved) ? '' : 'none';
+
+                document.querySelectorAll('.pad').forEach(p => {
+                    const type = p.dataset.type;
+                    const showAdultPads = (m === 'adult') || (m === 'wet' && state.isWetCleaned) || (m === 'hairy' && state.isHairyShaved);
+                    const showChildPads = (m === 'child');
+                    p.style.display = ((type === 'adult' && showAdultPads) || (type === 'child' && showChildPads)) ? 'flex' : 'none';
+                    p.style.position = 'static';
+                    p.style.transform = 'rotate(90deg)';
+                    state.rotationMap[p.id] = 90;
+                    p.style.pointerEvents = ((m === 'wet' && !state.isWetCleaned) || (m === 'hairy' && !state.isHairyShaved)) ? 'none' : 'auto';
+                });
+
+                document.querySelectorAll('.tool').forEach(tool => {
+                    tool.style.display = (tool.dataset.modeTarget === m && (
+                        (m === 'wet' && !state.isWetCleaned) ||
+                        (m === 'hairy' && !state.isHairyShaved)
+                    )) ? 'flex' : 'none';
+                    tool.style.position = 'static';
+                    tool.style.left = '';
+                    tool.style.top = '';
+                    tool.style.pointerEvents = 'auto';
+                });
+
+                if (m === 'adult') {
+                    instructionMessageEl.textContent = 'ヒント：患者の向きを必ず確認してください。画面上で表示される左右は「患者」視点です（患者の右＝画面右）。';
+                } else if (m === 'child') {
+                    instructionMessageEl.textContent = 'ヒント：小児用のパッドを使用し、胸と背中に貼ってください。';
+                } else if (m === 'wet') {
+                    if (!state.isWetCleaned) {
+                        instructionMessageEl.textContent = '重要：電極パッドを貼る部分が水で濡れていれば、タオルなどで拭き取ってください。';
+                    } else {
+                        instructionMessageEl.textContent = '水滴を拭き取りました。電極パッドを貼ってください。';
+                    }
+                } else if (m === 'hairy') {
+                    if (!state.isHairyShaved) {
+                        instructionMessageEl.textContent = '重要：電極パッドを貼る部分に胸毛が濃ければ、カミソリで剃ってください。';
+                    } else {
+                        instructionMessageEl.textContent = '胸毛を剃りました。電極パッドを貼ってください。';
+                    }
+                }
+
+                messageEl.textContent = '';
+                state.placed.clear();
+                state.selectedPad = null;
+                document.querySelectorAll('.zone').forEach(z => {
+                    z.classList.remove('wrong');
+                    z.style.strokeDasharray = '3';
+                    z.style.fill = '';
+                });
+            }
+            modeAdultBtn.addEventListener('click', () => setMode('adult'));
+            modeChildBtn.addEventListener('click', () => setMode('child'));
+            modeWetBtn.addEventListener('click', () => {
+                state.isWetCleaned = false;
+                setMode('wet');
+            });
+            modeHairyBtn.addEventListener('click', () => {
+                state.isHairyShaved = false;
+                setMode('hairy');
+            });
+            
+            let dragItem = null,
+              pointerOffset = {
+                x: 0,
+                y: 0
+              };
+
+            function pointerDown(e) {
+                dragItem = e.currentTarget;
+                if (!dragItem.classList.contains('pad') && !dragItem.classList.contains('tool')) return;
+
+                state.selectedPad = dragItem;
+                dragItem.classList.add('dragging');
+                const rect = dragItem.getBoundingClientRect();
+                pointerOffset.x = (e.clientX || e.touches?.[0]?.clientX) - rect.left;
+                pointerOffset.y = (e.clientY || e.touches?.[0]?.clientY) - rect.top;
+                dragItem.style.position = 'absolute';
+                dragItem.style.zIndex = 9999;
+                moveToClient(dragItem, e.clientX || (e.touches && e.touches[0].clientX), e.clientY || (e.touches && e.touches[0].clientY));
+                window.addEventListener('pointermove', pointerMove);
+                window.addEventListener('pointerup', pointerUp);
+                e.preventDefault();
+            }
+
+            function pointerMove(e) {
+                if (!dragItem) return;
+                moveToClient(dragItem, e.clientX, e.clientY);
+            }
+
+            function pointerUp(e) {
+                if (!dragItem) return;
+                const clientX = e.clientX,
+                    clientY = e.clientY;
+                
+                dragItem.classList.remove('dragging');
+
+                if (dragItem.classList.contains('pad')) {
+                    if ((state.mode === 'wet' && !state.isWetCleaned) || (state.mode === 'hairy' && !state.isHairyShaved)) {
+                        dragItem.style.position = 'static';
+                        dragItem.style.left = '';
+                        dragItem.style.top = '';
+                        messageEl.textContent = '';
+                        dragItem = null;
+                        return;
+                    }
+
+                    let zones = [];
+                    if (state.mode === 'adult' || state.mode === 'wet' || state.mode === 'hairy') zones = Array.from(document.querySelectorAll('#adultView .zone'));
+                    else zones = [document.getElementById('childFrontChestZone'), document.getElementById('childBackZone')];
+                    let droppedIn = null;
+                    for (const z of zones) {
+                        const r = z.getBoundingClientRect();
+                        if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+                            droppedIn = z;
+                            break;
+                        }
+                    }
+
+                    const padRect = dragItem.getBoundingClientRect();
+                    const padCenterX = padRect.left + (padRect.width / 2);
+                    const padCenterY = padRect.top + (padRect.height / 2);
+                    let closestZone = null;
+                    let minDistance = Infinity;
+                    for (const z of zones) {
+                        const zoneRect = z.getBoundingClientRect();
+                        const zoneCenterX = zoneRect.left + (zoneRect.width / 2);
+                        const zoneCenterY = zoneRect.top + (zoneRect.height / 2);
+                        const distance = Math.sqrt(Math.pow(padCenterX - zoneCenterX, 2) + Math.pow(padCenterY - zoneCenterY, 2));
+                        if (distance < minDistance) {
+                            minDistance = distance;
+                            closestZone = z;
+                        }
+                    }
+
+                    if (droppedIn) {
+                        const expected = droppedIn.dataset.pad;
+                        if (expected === dragItem.dataset.for) {
+                            droppedIn.style.fill = 'rgba(16,185,129,0.18)';
+                            droppedIn.style.strokeDasharray = '';
+                            const zoneRect = droppedIn.getBoundingClientRect();
+                            const padRect = dragItem.getBoundingClientRect();
+                            const centerX = zoneRect.left + (zoneRect.width / 2) - (padRect.width / 2);
+                            const centerY = zoneRect.top + (zoneRect.height / 2) - (padRect.height / 2);
+                            dragItem.style.left = centerX + 'px';
+                            dragItem.style.top = centerY + 'px';
+                            dragItem.style.pointerEvents = 'none';
+                            state.placed.add(dragItem.id);
+                            if ((state.mode === 'adult' || state.mode === 'wet' || state.mode === 'hairy') && state.placed.has('pad1') && state.placed.has('pad2')) messageEl.textContent = '🎉 成人モード 正しい位置にパッドがあります';
+                            if (state.mode === 'child' && state.placed.has('cpad1') && state.placed.has('cpad2')) messageEl.textContent = '🎉 小児モード 正しい位置にパッドがあります';
+                        } else {
+                            droppedIn.classList.add('wrong');
+                            messageEl.textContent = '❌ 間違った位置です。もう一度置いてください。';
+                            dragItem.style.transition = 'transform .2s';
+                            setTimeout(() => {
+                                dragItem.style.transition = '';
+                            }, 220);
+                        }
+                    } else {
+                        const expected = closestZone ? closestZone.dataset.pad : null;
+                        if (expected === dragItem.dataset.for && minDistance < 100) {
+                            messageEl.textContent = '👍 Good!';
+                        } else {
+                            messageEl.textContent = '';
+                        }
+                    }
+                } 
+                else if (dragItem.classList.contains('tool')) {
+                    dragItem.style.position = 'static';
+                    dragItem.style.left = '';
+                    dragItem.style.top = '';
+
+                    if (dragItem.id === 'towel' && state.mode === 'wet') {
+                        state.isWetCleaned = true;
+                        setMode('wet');
+                    } else if (dragItem.id === 'razor' && state.mode === 'hairy') {
+                        state.isHairyShaved = true;
+                        setMode('hairy');
+                    }
+                }
+
+                window.removeEventListener('pointermove', pointerMove);
+                window.removeEventListener('pointerup', pointerUp);
+                dragItem = null;
+            }
+
+            function moveToClient(el, clientX, clientY) {
+                if (clientX == null || clientY == null) return;
+                el.style.left = (clientX - pointerOffset.x) + 'px';
+                el.style.top = (clientY - pointerOffset.y) + 'px';
+            }
+            document.querySelectorAll('.pad').forEach(p => {
+                p.addEventListener('pointerdown', pointerDown);
+            });
+            document.querySelectorAll('.tool').forEach(t => {
+                t.addEventListener('pointerdown', pointerDown);
+            });
+
+            document.getElementById('rotatePad').addEventListener('click', () => {
+                const pad = state.selectedPad;
+                if (!pad || !pad.classList.contains('pad')) return;
+                state.rotationMap[pad.id] = (state.rotationMap[pad.id] + 90) % 360;
+                pad.style.transform = `rotate(${state.rotationMap[pad.id]}deg)`;
+            });
+
+            document.getElementById('resetAll').addEventListener('click', () => {
+                document.querySelectorAll('.pad').forEach(p => {
+                    p.style.position = 'static';
+                    p.style.left = '';
+                    p.style.top = '';
+                    p.style.pointerEvents = 'auto';
+                    p.classList.remove('dragging');
+                    
+                    p.style.transform = 'rotate(90deg)';
+                    state.rotationMap[p.id] = 90;
+                });
+                document.querySelectorAll('.tool').forEach(t => {
+                    t.style.position = 'static';
+                    t.style.left = '';
+                    t.style.top = '';
+                    t.style.pointerEvents = 'auto';
+                    t.classList.remove('dragging');
+                });
+
+                state.placed.clear();
+                state.isWetCleaned = false;
+                state.isHairyShaved = false;
+                messageEl.textContent = '';
+                setMode(state.mode);
+                state.selectedPad = null;
+                document.querySelectorAll('.zone').forEach(z => {
+                    z.style.fill = '';
+                    z.style.strokeDasharray = '3';
+                    z.classList.remove('wrong');
+                });
+            });
+
+            setMode('adult');
+        });
+    </script>
+</body>
+</html>
